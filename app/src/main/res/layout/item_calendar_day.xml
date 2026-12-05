@@ -11,7 +11,7 @@
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:gravity="center"
-        android:textColor="#111827"
+        android:textColor="@color/text_primary"
         android:textSize="14sp" />
 
     <View

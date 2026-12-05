@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -12,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.SearchView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -49,19 +52,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemePreferences.applySavedTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         AlarmScheduler.createNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
 
+        val searchView: SearchView = findViewById(R.id.search_view_tasks)
+        val btnSort: Button = findViewById(R.id.btn_sort)
+        val btnSettings: Button = findViewById(R.id.btn_settings)
         val textMonthYear: TextView = findViewById(R.id.text_month_year)
         val btnPrevMonth: Button = findViewById(R.id.btn_prev_month)
         val btnNextMonth: Button = findViewById(R.id.btn_next_month)
         val textSelectedDate: TextView = findViewById(R.id.text_selected_date)
         val calendarRecycler: RecyclerView = findViewById(R.id.recycler_view_calendar)
         val tasksRecycler: RecyclerView = findViewById(R.id.recycler_view_tasks)
+        val textEmptyState: TextView = findViewById(R.id.text_empty_state)
         val fab: FloatingActionButton = findViewById(R.id.fab_add_task)
+
+        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                viewModel.setSearchQuery(query.orEmpty())
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                viewModel.setSearchQuery(newText.orEmpty())
+                return true
+            }
+        })
+
+        btnSort.setOnClickListener { showSortDialog() }
+        btnSettings.setOnClickListener { showThemeDialog() }
 
         calendarAdapter = CalendarAdapter { clickedDate ->
             viewModel.selectDate(clickedDate)
@@ -74,8 +97,8 @@ class MainActivity : AppCompatActivity() {
 
         taskAdapter = TaskAdapter(
             onTaskClick = { clickedTask ->
-                val intent = Intent(this, AddTaskActivity::class.java).apply {
-                    putExtra(AddTaskActivity.EXTRA_TASK_ID, clickedTask.id)
+                val intent = Intent(this, AddEditTaskActivity::class.java).apply {
+                    putExtra(AddEditTaskActivity.EXTRA_TASK_ID, clickedTask.id)
                 }
                 startActivity(intent)
             },
@@ -89,8 +112,8 @@ class MainActivity : AppCompatActivity() {
 
         fab.setOnClickListener {
             val selectedDateStr = viewModel.selectedDate.value.format(isoFormatter)
-            val intent = Intent(this, AddTaskActivity::class.java).apply {
-                putExtra(AddTaskActivity.EXTRA_INITIAL_DATE, selectedDateStr)
+            val intent = Intent(this, AddEditTaskActivity::class.java).apply {
+                putExtra(AddEditTaskActivity.EXTRA_INITIAL_DATE, selectedDateStr)
             }
             startActivity(intent)
         }
@@ -114,12 +137,84 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 launch {
-                    viewModel.tasksForSelectedDate.collect { tasks ->
+                    combine(
+                        viewModel.tasksForSelectedDate,
+                        viewModel.searchQuery
+                    ) { tasks, query ->
+                        Pair(tasks, query)
+                    }.collect { (tasks, query) ->
                         taskAdapter.submitList(tasks)
+                        if (tasks.isEmpty()) {
+                            tasksRecycler.visibility = View.GONE
+                            textEmptyState.visibility = View.VISIBLE
+                            textEmptyState.text = if (query.isBlank()) {
+                                "На этот день задач пока нет.\nНажмите +, чтобы добавить задачу."
+                            } else {
+                                "По запросу «$query» задач не найдено."
+                            }
+                        } else {
+                            tasksRecycler.visibility = View.VISIBLE
+                            textEmptyState.visibility = View.GONE
+                        }
                     }
                 }
             }
         }
+    }
+
+    private fun showSortDialog() {
+        val options = arrayOf(
+            "По времени",
+            "По алфавиту (А–Я)",
+            "Сначала невыполненные"
+        )
+        val currentIndex = when (viewModel.sortMode.value) {
+            SortMode.BY_TIME -> 0
+            SortMode.BY_TITLE -> 1
+            SortMode.UNDONE_FIRST -> 2
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Сортировка задач")
+            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+                val selectedMode = when (which) {
+                    1 -> SortMode.BY_TITLE
+                    2 -> SortMode.UNDONE_FIRST
+                    else -> SortMode.BY_TIME
+                }
+                viewModel.setSortMode(selectedMode)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showThemeDialog() {
+        val options = arrayOf(
+            "Светлая тема",
+            "Тёмная тема",
+            "Как в системе"
+        )
+        val currentMode = ThemePreferences.getThemeMode(this)
+        val currentIndex = when (currentMode) {
+            AppCompatDelegate.MODE_NIGHT_NO -> 0
+            AppCompatDelegate.MODE_NIGHT_YES -> 1
+            else -> 2
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Оформление приложения")
+            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+                val newMode = when (which) {
+                    0 -> AppCompatDelegate.MODE_NIGHT_NO
+                    1 -> AppCompatDelegate.MODE_NIGHT_YES
+                    else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
+                ThemePreferences.saveThemeMode(this, newMode)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun requestNotificationPermissionIfNeeded() {

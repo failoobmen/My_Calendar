@@ -25,8 +25,26 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getById(id: Int): Task?
 
-    @Query("SELECT * FROM tasks WHERE date = :date ORDER BY time ASC")
-    fun getByDateFlow(date: String): Flow<List<Task>>
+    @Query(
+        "SELECT * FROM tasks " +
+                "WHERE date = :date AND title LIKE '%' || :query || '%' " +
+                "ORDER BY time ASC"
+    )
+    fun getByDateSortedByTime(date: String, query: String): Flow<List<Task>>
+
+    @Query(
+        "SELECT * FROM tasks " +
+                "WHERE date = :date AND title LIKE '%' || :query || '%' " +
+                "ORDER BY title COLLATE NOCASE ASC"
+    )
+    fun getByDateSortedByTitle(date: String, query: String): Flow<List<Task>>
+
+    @Query(
+        "SELECT * FROM tasks " +
+                "WHERE date = :date AND title LIKE '%' || :query || '%' " +
+                "ORDER BY isDone ASC, time ASC"
+    )
+    fun getByDateSortedUndoneFirst(date: String, query: String): Flow<List<Task>>
 
     @Query("SELECT DISTINCT date FROM tasks WHERE date LIKE :monthPrefix || '%'")
     fun getDatesWithTasks(monthPrefix: String): Flow<List<String>>

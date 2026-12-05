@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -31,14 +32,24 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentMonth = MutableStateFlow(YearMonth.now())
     val currentMonth: StateFlow<YearMonth> = _currentMonth.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _sortMode = MutableStateFlow(SortMode.BY_TIME)
+    val sortMode: StateFlow<SortMode> = _sortMode.asStateFlow()
+
     val tasks: StateFlow<List<Task>> = repository.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val tasksForSelectedDate: StateFlow<List<Task>> = _selectedDate
-        .flatMapLatest { date ->
-            repository.getByDateFlow(date.format(dateFormatter))
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val tasksForSelectedDate: StateFlow<List<Task>> = combine(
+        _selectedDate,
+        _searchQuery,
+        _sortMode
+    ) { date, query, sort ->
+        Triple(date, query, sort)
+    }.flatMapLatest { (date, query, sort) ->
+        repository.getTasksForDate(date.format(dateFormatter), query.trim(), sort)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val datesWithTasks: StateFlow<Set<String>> = _currentMonth
         .flatMapLatest { month ->
@@ -61,6 +72,14 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     fun nextMonth() {
         _currentMonth.value = _currentMonth.value.plusMonths(1)
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSortMode(mode: SortMode) {
+        _sortMode.value = mode
     }
 
     fun addTask(

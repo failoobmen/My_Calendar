@@ -1,10 +1,10 @@
 package ru.ilusha.mycalendar
 
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import java.time.LocalDate
 import java.time.YearMonth
@@ -49,6 +49,7 @@ class CalendarAdapter(
 
     override fun onBindViewHolder(holder: DayViewHolder, position: Int) {
         val date = days[position]
+        val context = holder.itemView.context
 
         if (date == null) {
             holder.dayNumber.text = ""
@@ -64,15 +65,21 @@ class CalendarAdapter(
         when (date) {
             selectedDate -> {
                 holder.dayNumber.setBackgroundResource(R.drawable.bg_calendar_selected)
-                holder.dayNumber.setTextColor(Color.WHITE)
+                holder.dayNumber.setTextColor(
+                    ContextCompat.getColor(context, R.color.calendar_selected_text)
+                )
             }
             today -> {
                 holder.dayNumber.setBackgroundResource(R.drawable.bg_calendar_today)
-                holder.dayNumber.setTextColor(Color.parseColor("#111827"))
+                holder.dayNumber.setTextColor(
+                    ContextCompat.getColor(context, R.color.text_primary)
+                )
             }
             else -> {
                 holder.dayNumber.background = null
-                holder.dayNumber.setTextColor(Color.parseColor("#111827"))
+                holder.dayNumber.setTextColor(
+                    ContextCompat.getColor(context, R.color.text_primary)
+                )
             }
         }
 

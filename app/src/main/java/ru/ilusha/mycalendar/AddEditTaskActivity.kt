@@ -13,7 +13,7 @@ import com.google.android.material.textfield.TextInputLayout
 import java.util.Calendar
 import java.util.Locale
 
-class AddTaskActivity : AppCompatActivity() {
+class AddEditTaskActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TASK_ID = "EXTRA_TASK_ID"
@@ -37,7 +37,7 @@ class AddTaskActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_add_task)
+        setContentView(R.layout.activity_add_edit_task)
 
         tilTitle = findViewById(R.id.til_title)
         tilDate = findViewById(R.id.til_date)

@@ -12,8 +12,18 @@ class TaskRepository(context: Context) {
 
     fun getAll(): Flow<List<Task>> = dao.getAll().flowOn(Dispatchers.IO)
 
-    fun getByDateFlow(date: String): Flow<List<Task>> =
-        dao.getByDateFlow(date).flowOn(Dispatchers.IO)
+    fun getTasksForDate(
+        date: String,
+        query: String,
+        sortMode: SortMode
+    ): Flow<List<Task>> {
+        val flow = when (sortMode) {
+            SortMode.BY_TIME -> dao.getByDateSortedByTime(date, query)
+            SortMode.BY_TITLE -> dao.getByDateSortedByTitle(date, query)
+            SortMode.UNDONE_FIRST -> dao.getByDateSortedUndoneFirst(date, query)
+        }
+        return flow.flowOn(Dispatchers.IO)
+    }
 
     fun getDatesWithTasks(monthPrefix: String): Flow<List<String>> =
         dao.getDatesWithTasks(monthPrefix).flowOn(Dispatchers.IO)
