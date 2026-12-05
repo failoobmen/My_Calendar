@@ -1,40 +1,160 @@
 package ru.ilusha.mycalendar
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.os.Bundle
 import android.widget.Button
-import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import java.util.Calendar
+import java.util.Locale
 
 class AddTaskActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_TASK_ID = "EXTRA_TASK_ID"
+    }
+
     private val viewModel: TaskViewModel by viewModels()
+
+    private lateinit var tilTitle: TextInputLayout
+    private lateinit var tilDate: TextInputLayout
+    private lateinit var tilTime: TextInputLayout
+    private lateinit var titleInput: TextInputEditText
+    private lateinit var descInput: TextInputEditText
+    private lateinit var dateInput: TextInputEditText
+    private lateinit var timeInput: TextInputEditText
+    private lateinit var saveBtn: Button
+
+    private var taskId: Int = -1
+    private var currentIsDone: Boolean = false
+    private val calendar = Calendar.getInstance()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_add_task)
 
-        val titleInput = findViewById<EditText>(R.id.edit_title)
-        val descInput = findViewById<EditText>(R.id.edit_description)
-        val dateInput = findViewById<EditText>(R.id.edit_date)
-        val timeInput = findViewById<EditText>(R.id.edit_time)
-        val saveBtn = findViewById<Button>(R.id.button_save)
+        tilTitle = findViewById(R.id.til_title)
+        tilDate = findViewById(R.id.til_date)
+        tilTime = findViewById(R.id.til_time)
+        titleInput = findViewById(R.id.edit_title)
+        descInput = findViewById(R.id.edit_description)
+        dateInput = findViewById(R.id.edit_date)
+        timeInput = findViewById(R.id.edit_time)
+        saveBtn = findViewById(R.id.button_save)
 
-        saveBtn.setOnClickListener {
-            val title = titleInput.text.toString().trim()
-            val description = descInput.text.toString().trim()
-            val date = dateInput.text.toString().trim()
-            val time = timeInput.text.toString().trim()
+        taskId = intent.getIntExtra(EXTRA_TASK_ID, -1)
 
-            if (title.isEmpty() || date.isEmpty() || time.isEmpty()) {
-                Toast.makeText(this, "Заполни название, дату и время", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+        if (taskId != -1) {
+            title = "Редактировать задачу"
+            saveBtn.text = "Сохранить изменения"
+            loadTask(taskId)
+        } else {
+            title = "Новая задача"
+            // Подставляем сегодняшнюю дату по умолчанию
+            dateInput.setText(
+                formatDate(
+                    calendar.get(Calendar.YEAR),
+                    calendar.get(Calendar.MONTH),
+                    calendar.get(Calendar.DAY_OF_MONTH)
+                )
+            )
+        }
+
+        // Убираем текст ошибки, как только пользователь начинает вводить/выбирать
+        titleInput.doAfterTextChanged { tilTitle.error = null }
+        dateInput.doAfterTextChanged { tilDate.error = null }
+        timeInput.doAfterTextChanged { tilTime.error = null }
+
+        dateInput.setOnClickListener { showDatePicker() }
+        timeInput.setOnClickListener { showTimePicker() }
+        saveBtn.setOnClickListener { saveTask() }
+    }
+
+    private fun loadTask(id: Int) {
+        viewModel.getTaskById(id) { task ->
+            if (task != null) {
+                currentIsDone = task.isDone
+                titleInput.setText(task.title)
+                descInput.setText(task.description)
+                dateInput.setText(task.date)
+                timeInput.setText(task.time)
             }
+        }
+    }
 
+    private fun showDatePicker() {
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                calendar.set(year, month, dayOfMonth)
+                dateInput.setText(formatDate(year, month, dayOfMonth))
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    private fun showTimePicker() {
+        TimePickerDialog(
+            this,
+            { _, hourOfDay, minute ->
+                calendar.set(Calendar.HOUR_OF_DAY, hourOfDay)
+                calendar.set(Calendar.MINUTE, minute)
+                timeInput.setText(String.format(Locale.getDefault(), "%02d:%02d", hourOfDay, minute))
+            },
+            calendar.get(Calendar.HOUR_OF_DAY),
+            calendar.get(Calendar.MINUTE),
+            true // 24-часовой формат
+        ).show()
+    }
+
+    private fun saveTask() {
+        val title = titleInput.text?.toString()?.trim().orEmpty()
+        val description = descInput.text?.toString()?.trim().orEmpty()
+        val date = dateInput.text?.toString()?.trim().orEmpty()
+        val time = timeInput.text?.toString()?.trim().orEmpty()
+
+        var isValid = true
+        if (title.isEmpty()) {
+            tilTitle.error = "Введите название задачи"
+            isValid = false
+        }
+        if (date.isEmpty()) {
+            tilDate.error = "Выберите дату"
+            isValid = false
+        }
+        if (time.isEmpty()) {
+            tilTime.error = "Выберите время"
+            isValid = false
+        }
+        if (!isValid) return
+
+        if (taskId == -1) {
             viewModel.addTask(title, description, date, time)
             Toast.makeText(this, "Задача добавлена", Toast.LENGTH_SHORT).show()
-            finish()
+        } else {
+            viewModel.updateTask(
+                Task(
+                    id = taskId,
+                    title = title,
+                    description = description,
+                    date = date,
+                    time = time,
+                    isDone = currentIsDone
+                )
+            )
+            Toast.makeText(this, "Задача обновлена", Toast.LENGTH_SHORT).show()
         }
+        finish()
+    }
+
+    private fun formatDate(year: Int, month: Int, day: Int): String {
+        return String.format(Locale.getDefault(), "%04d-%02d-%02d", year, month + 1, day)
     }
 }

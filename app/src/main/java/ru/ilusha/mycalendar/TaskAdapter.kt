@@ -10,7 +10,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 
 class TaskAdapter(
-    private val onTaskClick: (Task) -> Unit
+    private val onTaskClick: (Task) -> Unit,
+    private val onTaskCheckedChange: (Task, Boolean) -> Unit
 ) : ListAdapter<Task, TaskAdapter.TaskViewHolder>(DIFF) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TaskViewHolder {
@@ -23,7 +24,13 @@ class TaskAdapter(
         val task = getItem(position)
         holder.title.text = task.title
         holder.date.text = "Дата: ${task.date} ${task.time}"
+
+        // Снимаем слушатель перед установкой значения, чтобы избежать ложных срабатываний при прокрутке
+        holder.isDone.setOnCheckedChangeListener(null)
         holder.isDone.isChecked = task.isDone
+        holder.isDone.setOnCheckedChangeListener { _, isChecked ->
+            onTaskCheckedChange(task, isChecked)
+        }
 
         holder.itemView.setOnClickListener {
             onTaskClick(task)
