@@ -20,6 +20,7 @@ import java.time.format.DateTimeFormatter
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = TaskRepository(application.applicationContext)
+    private val alarmScheduler = AlarmScheduler(application.applicationContext)
 
     private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
@@ -30,18 +31,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentMonth = MutableStateFlow(YearMonth.now())
     val currentMonth: StateFlow<YearMonth> = _currentMonth.asStateFlow()
 
-    // Все задачи (оставляем для совместимости)
     val tasks: StateFlow<List<Task>> = repository.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Задачи только на выбранную в календаре дату
     val tasksForSelectedDate: StateFlow<List<Task>> = _selectedDate
         .flatMapLatest { date ->
             repository.getByDateFlow(date.format(dateFormatter))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Даты текущего месяца, в которых есть хотя бы одна задача (для точек)
     val datesWithTasks: StateFlow<Set<String>> = _currentMonth
         .flatMapLatest { month ->
             repository.getDatesWithTasks(month.format(monthFormatter))
@@ -65,20 +63,35 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         _currentMonth.value = _currentMonth.value.plusMonths(1)
     }
 
-    fun addTask(title: String, description: String, date: String, time: String) {
+    fun addTask(
+        title: String,
+        description: String,
+        date: String,
+        time: String,
+        onComplete: () -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.insert(Task(title = title, description = description, date = date, time = time))
+            val newTask = Task(title = title, description = description, date = date, time = time)
+            val generatedId = repository.insert(newTask).toInt()
+            alarmScheduler.schedule(newTask.copy(id = generatedId))
+            onComplete()
         }
     }
 
-    fun updateTask(task: Task) {
+    fun updateTask(task: Task, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             repository.update(task)
+            alarmScheduler.cancel(task.id)
+            if (!task.isDone) {
+                alarmScheduler.schedule(task)
+            }
+            onComplete()
         }
     }
 
     fun deleteTask(task: Task) {
         viewModelScope.launch {
+            alarmScheduler.cancel(task.id)
             repository.delete(task)
         }
     }

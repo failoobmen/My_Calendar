@@ -18,7 +18,7 @@ class TaskRepository(context: Context) {
     fun getDatesWithTasks(monthPrefix: String): Flow<List<String>> =
         dao.getDatesWithTasks(monthPrefix).flowOn(Dispatchers.IO)
 
-    suspend fun insert(task: Task) = withContext(Dispatchers.IO) {
+    suspend fun insert(task: Task): Long = withContext(Dispatchers.IO) {
         dao.insert(task)
     }
 

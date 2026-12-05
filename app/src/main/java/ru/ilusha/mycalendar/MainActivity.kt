@@ -1,12 +1,18 @@
 package ru.ilusha.mycalendar
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -30,9 +36,24 @@ class MainActivity : AppCompatActivity() {
     private val displayDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
     private val monthYearFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (!isGranted) {
+            Toast.makeText(
+                this,
+                "Без разрешения уведомления о задачах не будут приходить",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        AlarmScheduler.createNotificationChannel(this)
+        requestNotificationPermissionIfNeeded()
 
         val textMonthYear: TextView = findViewById(R.id.text_month_year)
         val btnPrevMonth: Button = findViewById(R.id.btn_prev_month)
@@ -42,7 +63,6 @@ class MainActivity : AppCompatActivity() {
         val tasksRecycler: RecyclerView = findViewById(R.id.recycler_view_tasks)
         val fab: FloatingActionButton = findViewById(R.id.fab_add_task)
 
-        // Настройка сетки календаря (7 колонок)
         calendarAdapter = CalendarAdapter { clickedDate ->
             viewModel.selectDate(clickedDate)
         }
@@ -52,7 +72,6 @@ class MainActivity : AppCompatActivity() {
         btnPrevMonth.setOnClickListener { viewModel.previousMonth() }
         btnNextMonth.setOnClickListener { viewModel.nextMonth() }
 
-        // Настройка списка задач выбранного дня
         taskAdapter = TaskAdapter(
             onTaskClick = { clickedTask ->
                 val intent = Intent(this, AddTaskActivity::class.java).apply {
@@ -68,7 +87,6 @@ class MainActivity : AppCompatActivity() {
         tasksRecycler.adapter = taskAdapter
         setupSwipeToDelete(tasksRecycler)
 
-        // FAB открывает форму с уже предзаполненной выбранной датой
         fab.setOnClickListener {
             val selectedDateStr = viewModel.selectedDate.value.format(isoFormatter)
             val intent = Intent(this, AddTaskActivity::class.java).apply {
@@ -77,7 +95,6 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        // Подписка на состояние календаря и задач
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -101,6 +118,18 @@ class MainActivity : AppCompatActivity() {
                         taskAdapter.submitList(tasks)
                     }
                 }
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }

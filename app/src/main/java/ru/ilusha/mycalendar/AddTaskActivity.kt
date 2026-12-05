@@ -166,9 +166,13 @@ class AddTaskActivity : AppCompatActivity() {
         }
         if (!isValid) return
 
+        saveBtn.isEnabled = false
+
         if (taskId == -1) {
-            viewModel.addTask(title, description, date, time)
-            Toast.makeText(this, "Задача добавлена", Toast.LENGTH_SHORT).show()
+            viewModel.addTask(title, description, date, time) {
+                Toast.makeText(this, "Задача добавлена", Toast.LENGTH_SHORT).show()
+                finish()
+            }
         } else {
             viewModel.updateTask(
                 Task(
@@ -179,10 +183,11 @@ class AddTaskActivity : AppCompatActivity() {
                     time = time,
                     isDone = currentIsDone
                 )
-            )
-            Toast.makeText(this, "Задача обновлена", Toast.LENGTH_SHORT).show()
+            ) {
+                Toast.makeText(this, "Задача обновлена", Toast.LENGTH_SHORT).show()
+                finish()
+            }
         }
-        finish()
     }
 
     private fun formatDate(year: Int, month: Int, day: Int): String {
