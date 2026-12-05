@@ -17,6 +17,7 @@ class AddTaskActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TASK_ID = "EXTRA_TASK_ID"
+        const val EXTRA_INITIAL_DATE = "EXTRA_INITIAL_DATE"
     }
 
     private val viewModel: TaskViewModel by viewModels()
@@ -55,17 +56,21 @@ class AddTaskActivity : AppCompatActivity() {
             loadTask(taskId)
         } else {
             title = "Новая задача"
-            // Подставляем сегодняшнюю дату по умолчанию
-            dateInput.setText(
-                formatDate(
-                    calendar.get(Calendar.YEAR),
-                    calendar.get(Calendar.MONTH),
-                    calendar.get(Calendar.DAY_OF_MONTH)
+            val initialDate = intent.getStringExtra(EXTRA_INITIAL_DATE)
+            if (!initialDate.isNullOrBlank()) {
+                dateInput.setText(initialDate)
+                applyDateToCalendar(initialDate)
+            } else {
+                dateInput.setText(
+                    formatDate(
+                        calendar.get(Calendar.YEAR),
+                        calendar.get(Calendar.MONTH),
+                        calendar.get(Calendar.DAY_OF_MONTH)
+                    )
                 )
-            )
+            }
         }
 
-        // Убираем текст ошибки, как только пользователь начинает вводить/выбирать
         titleInput.doAfterTextChanged { tilTitle.error = null }
         dateInput.doAfterTextChanged { tilDate.error = null }
         timeInput.doAfterTextChanged { tilTime.error = null }
@@ -83,6 +88,32 @@ class AddTaskActivity : AppCompatActivity() {
                 descInput.setText(task.description)
                 dateInput.setText(task.date)
                 timeInput.setText(task.time)
+                applyDateToCalendar(task.date)
+                applyTimeToCalendar(task.time)
+            }
+        }
+    }
+
+    private fun applyDateToCalendar(dateStr: String) {
+        val parts = dateStr.split("-")
+        if (parts.size == 3) {
+            val year = parts[0].toIntOrNull()
+            val month = parts[1].toIntOrNull()
+            val day = parts[2].toIntOrNull()
+            if (year != null && month != null && day != null) {
+                calendar.set(year, month - 1, day)
+            }
+        }
+    }
+
+    private fun applyTimeToCalendar(timeStr: String) {
+        val parts = timeStr.split(":")
+        if (parts.size == 2) {
+            val hour = parts[0].toIntOrNull()
+            val minute = parts[1].toIntOrNull()
+            if (hour != null && minute != null) {
+                calendar.set(Calendar.HOUR_OF_DAY, hour)
+                calendar.set(Calendar.MINUTE, minute)
             }
         }
     }
@@ -110,7 +141,7 @@ class AddTaskActivity : AppCompatActivity() {
             },
             calendar.get(Calendar.HOUR_OF_DAY),
             calendar.get(Calendar.MINUTE),
-            true // 24-часовой формат
+            true
         ).show()
     }
 

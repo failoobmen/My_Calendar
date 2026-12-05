@@ -2,33 +2,58 @@ package ru.ilusha.mycalendar
 
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import android.widget.Button
+import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: TaskViewModel by viewModels()
-    private lateinit var adapter: TaskAdapter
+    private lateinit var taskAdapter: TaskAdapter
+    private lateinit var calendarAdapter: CalendarAdapter
+
+    private val isoFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    private val displayDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+    private val monthYearFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val recyclerView: RecyclerView = findViewById(R.id.recycler_view_tasks)
-        recyclerView.layoutManager = LinearLayoutManager(this)
+        val textMonthYear: TextView = findViewById(R.id.text_month_year)
+        val btnPrevMonth: Button = findViewById(R.id.btn_prev_month)
+        val btnNextMonth: Button = findViewById(R.id.btn_next_month)
+        val textSelectedDate: TextView = findViewById(R.id.text_selected_date)
+        val calendarRecycler: RecyclerView = findViewById(R.id.recycler_view_calendar)
+        val tasksRecycler: RecyclerView = findViewById(R.id.recycler_view_tasks)
+        val fab: FloatingActionButton = findViewById(R.id.fab_add_task)
 
-        adapter = TaskAdapter(
+        // Настройка сетки календаря (7 колонок)
+        calendarAdapter = CalendarAdapter { clickedDate ->
+            viewModel.selectDate(clickedDate)
+        }
+        calendarRecycler.layoutManager = GridLayoutManager(this, 7)
+        calendarRecycler.adapter = calendarAdapter
+
+        btnPrevMonth.setOnClickListener { viewModel.previousMonth() }
+        btnNextMonth.setOnClickListener { viewModel.nextMonth() }
+
+        // Настройка списка задач выбранного дня
+        taskAdapter = TaskAdapter(
             onTaskClick = { clickedTask ->
                 val intent = Intent(this, AddTaskActivity::class.java).apply {
                     putExtra(AddTaskActivity.EXTRA_TASK_ID, clickedTask.id)
@@ -39,25 +64,42 @@ class MainActivity : AppCompatActivity() {
                 viewModel.updateTask(task.copy(isDone = isChecked))
             }
         )
-        recyclerView.adapter = adapter
+        tasksRecycler.layoutManager = LinearLayoutManager(this)
+        tasksRecycler.adapter = taskAdapter
+        setupSwipeToDelete(tasksRecycler)
 
-        setupSwipeToDelete(recyclerView)
-
-        val fab: FloatingActionButton = findViewById(R.id.fab_add_task)
+        // FAB открывает форму с уже предзаполненной выбранной датой
         fab.setOnClickListener {
-            startActivity(Intent(this, AddTaskActivity::class.java))
+            val selectedDateStr = viewModel.selectedDate.value.format(isoFormatter)
+            val intent = Intent(this, AddTaskActivity::class.java).apply {
+                putExtra(AddTaskActivity.EXTRA_INITIAL_DATE, selectedDateStr)
+            }
+            startActivity(intent)
         }
 
-        val btnSeed: Button = findViewById(R.id.btn_debug_seed)
-        btnSeed.setOnClickListener {
-            viewModel.seedTestTasks()
-        }
-
+        // Подписка на состояние календаря и задач
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.tasks.collect { tasks ->
-                    Log.d("MainActivity", "Список обновился! Задач в БД: ${tasks.size}")
-                    adapter.submitList(tasks)
+                launch {
+                    combine(
+                        viewModel.currentMonth,
+                        viewModel.selectedDate,
+                        viewModel.datesWithTasks
+                    ) { month, selected, taskDates ->
+                        Triple(month, selected, taskDates)
+                    }.collect { (month, selected, taskDates) ->
+                        val monthTitle = month.format(monthYearFormatter)
+                            .replaceFirstChar { it.uppercase() }
+                        textMonthYear.text = monthTitle
+                        textSelectedDate.text = "Задачи на ${selected.format(displayDateFormatter)}"
+                        calendarAdapter.updateCalendar(month, selected, taskDates)
+                    }
+                }
+
+                launch {
+                    viewModel.tasksForSelectedDate.collect { tasks ->
+                        taskAdapter.submitList(tasks)
+                    }
                 }
             }
         }
@@ -78,7 +120,7 @@ class MainActivity : AppCompatActivity() {
                 val position = viewHolder.bindingAdapterPosition
                 if (position == RecyclerView.NO_POSITION) return
 
-                val taskToDelete = adapter.currentList[position]
+                val taskToDelete = taskAdapter.currentList[position]
 
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Удаление задачи")
@@ -87,10 +129,10 @@ class MainActivity : AppCompatActivity() {
                         viewModel.deleteTask(taskToDelete)
                     }
                     .setNegativeButton("Отмена") { _, _ ->
-                        adapter.notifyItemChanged(position)
+                        taskAdapter.notifyItemChanged(position)
                     }
                     .setOnCancelListener {
-                        adapter.notifyItemChanged(position)
+                        taskAdapter.notifyItemChanged(position)
                     }
                     .show()
             }

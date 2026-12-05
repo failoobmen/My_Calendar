@@ -20,14 +20,14 @@ interface TaskDao {
     suspend fun delete(task: Task)
 
     @Query("SELECT * FROM tasks ORDER BY date ASC, time ASC")
-    fun getAll(): Flow<List<Task>> // Убрали suspend, добавили Flow
+    fun getAll(): Flow<List<Task>>
 
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun getById(id: Int): Task?
 
-    @Query("SELECT * FROM tasks WHERE date = :date")
-    suspend fun getByDate(date: String): List<Task>
+    @Query("SELECT * FROM tasks WHERE date = :date ORDER BY time ASC")
+    fun getByDateFlow(date: String): Flow<List<Task>>
 
-
-
+    @Query("SELECT DISTINCT date FROM tasks WHERE date LIKE :monthPrefix || '%'")
+    fun getDatesWithTasks(monthPrefix: String): Flow<List<String>>
 }

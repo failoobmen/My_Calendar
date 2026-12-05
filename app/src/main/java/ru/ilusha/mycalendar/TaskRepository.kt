@@ -12,6 +12,12 @@ class TaskRepository(context: Context) {
 
     fun getAll(): Flow<List<Task>> = dao.getAll().flowOn(Dispatchers.IO)
 
+    fun getByDateFlow(date: String): Flow<List<Task>> =
+        dao.getByDateFlow(date).flowOn(Dispatchers.IO)
+
+    fun getDatesWithTasks(monthPrefix: String): Flow<List<String>> =
+        dao.getDatesWithTasks(monthPrefix).flowOn(Dispatchers.IO)
+
     suspend fun insert(task: Task) = withContext(Dispatchers.IO) {
         dao.insert(task)
     }
@@ -26,9 +32,5 @@ class TaskRepository(context: Context) {
 
     suspend fun getById(id: Int): Task? = withContext(Dispatchers.IO) {
         dao.getById(id)
-    }
-
-    suspend fun getByDate(date: String): List<Task> = withContext(Dispatchers.IO) {
-        dao.getByDate(date)
     }
 }

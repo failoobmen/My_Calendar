@@ -3,22 +3,67 @@ package ru.ilusha.mycalendar
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = TaskRepository(application.applicationContext)
 
-    // StateFlow для автоматического обновления списка
+    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    private val monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+    private val _selectedDate = MutableStateFlow(LocalDate.now())
+    val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
+
+    private val _currentMonth = MutableStateFlow(YearMonth.now())
+    val currentMonth: StateFlow<YearMonth> = _currentMonth.asStateFlow()
+
+    // Все задачи (оставляем для совместимости)
     val tasks: StateFlow<List<Task>> = repository.getAll()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Задачи только на выбранную в календаре дату
+    val tasksForSelectedDate: StateFlow<List<Task>> = _selectedDate
+        .flatMapLatest { date ->
+            repository.getByDateFlow(date.format(dateFormatter))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Даты текущего месяца, в которых есть хотя бы одна задача (для точек)
+    val datesWithTasks: StateFlow<Set<String>> = _currentMonth
+        .flatMapLatest { month ->
+            repository.getDatesWithTasks(month.format(monthFormatter))
+        }
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun selectDate(date: LocalDate) {
+        _selectedDate.value = date
+        val monthOfDate = YearMonth.from(date)
+        if (_currentMonth.value != monthOfDate) {
+            _currentMonth.value = monthOfDate
+        }
+    }
+
+    fun previousMonth() {
+        _currentMonth.value = _currentMonth.value.minusMonths(1)
+    }
+
+    fun nextMonth() {
+        _currentMonth.value = _currentMonth.value.plusMonths(1)
+    }
 
     fun addTask(title: String, description: String, date: String, time: String) {
         viewModelScope.launch {
@@ -42,14 +87,6 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val task = repository.getById(id)
             onResult(task)
-        }
-    }
-
-    // Для тестового заполнения
-    fun seedTestTasks() {
-        viewModelScope.launch {
-            repository.insert(Task(title = "Тест 1", description = "Из ViewModel", date = "2024-11-01", time = "10:00"))
-            repository.insert(Task(title = "Тест 2", description = "Проверка Flow", date = "2024-11-02", time = "12:00"))
         }
     }
 }
